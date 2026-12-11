@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yuva Medha 2027 – Statewide Quiz</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body>
+<header class="top"><div class="wrap">
+  <a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a>
+  <nav class="links"><a href="/register">Register</a><a href="/login">Log in</a></nav>
+</div></header>
+
+<section class="hero"><div class="wrap">
+  <h1 id="title">Yuva Medha 2027</h1>
+  <p class="sub" id="subtitle">NMO Research Wing Statewide Quiz · National Youth Day</p>
+  <span class="when" id="when">…</span>
+  <div class="countdown" id="cd"></div>
+  <p id="phaseNote" style="opacity:.9;margin:6px 0 20px"></p>
+  <a class="btn light" href="/register" id="regBtn">Register now</a>
+  <a class="btn ghost" style="color:#fff;border-color:#fff;margin-left:8px" href="/login">Log in</a>
+</div></section>
+
+<main class="wrap">
+  <div class="grid">
+    <div class="card"><h3>Who can take part</h3><p>NMO student members across the state, individually. One registration and one attempt per student, verified by NMO membership ID and college ID.</p></div>
+    <div class="card"><h3>The paper</h3><p id="paperNote">Timed multiple-choice questions on research literacy, ethics, evidence-based medicine, core medical sciences, and Swami Vivekananda and youth.</p></div>
+    <div class="card"><h3>Ranking</h3><p id="rankNote">Highest score wins; equal scores are separated by lower total time. Top ranks are verified by a short video call before prizes are released.</p></div>
+  </div>
+
+  <div class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><b>Register</b> with your NMO membership ID, college ID card and mobile number.</li>
+      <li><b>Wait for verification.</b> The organisers check your ID; your status shows when you log in.</li>
+      <li><b>On quiz day</b>, log in early on a phone or laptop with a steady connection. Login opens <span id="loginOpen">30 minutes</span> before the start.</li>
+      <li><b>Start together.</b> Everyone starts at the same time; entry closes <span id="lateNote">10 minutes</span> after the start.</li>
+      <li><b>One question at a time</b>, each with its own timer. You cannot go back. The quiz runs in full screen; leaving the screen is recorded.</li>
+      <li><b>Results</b>: a provisional rank list, a challenge window for disputed questions, then the final list and e-certificates.</li>
+    </ol>
+  </div>
+
+  <div class="card hidden" id="rankCard">
+    <h2 id="rankTitle">Rank list</h2>
+    <div style="overflow:auto"><table class="t" id="rankTable"></table></div>
+  </div>
+
+  <p style="text-align:center"><a href="/verify">Verify a certificate</a> <span id="support"></span></p>
+</main>
+<footer class="foot" id="foot"></footer>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const t = c.timeline;
+  YM.$('#title').textContent = c.title; YM.$('#subtitle').textContent = c.subtitle;
+  YM.$('#when').textContent = YM.ist(t.start);
+  YM.$('#loginOpen').textContent = Math.round((t.start - t.loginOpen) / 60000) + ' minutes';
+  YM.$('#lateNote').textContent = Math.round((t.lateCutoff - t.start) / 60000) + ' minutes';
+  if (c.totalQuestions) YM.$('#paperNote').textContent = `${c.totalQuestions} timed multiple-choice questions on research literacy, ethics, evidence-based medicine, core medical sciences, and Swami Vivekananda and youth.`;
+  if (c.negativeMark) YM.$('#rankNote').textContent = `+1 for a correct answer, −${c.negativeMark} for a wrong one, 0 if skipped. Equal scores are separated by lower total time. Top ranks are verified by a short video call before prizes.`;
+  if (!c.registrationOpen) { YM.$('#regBtn').textContent = 'Registration closed'; YM.$('#regBtn').removeAttribute('href'); }
+  if (c.support) YM.$('#support').textContent = ' · Help: ' + c.support;
+  YM.$('#foot').textContent = `${c.org} · ${c.title}`;
+  const tick = () => {
+    const n = YM.now();
+    const target = n < t.start ? t.start : null;
+    YM.$('#cd').innerHTML = target ? YM.countdownHTML(target - n) : '';
+    YM.$('#phaseNote').textContent = n < t.loginOpen ? 'Countdown to the start' : n < t.start ? 'Login is open — get ready.' : n < t.lateCutoff ? 'The quiz is live. Log in now to enter.' : n < t.close ? 'The quiz is in progress; entry has closed.' : 'The quiz has ended.';
+  };
+  tick(); setInterval(tick, 1000);
+  const r = await YM.api('/api/ranklist');
+  if (r.published && r.rows.length) {
+    YM.$('#rankCard').classList.remove('hidden');
+    YM.$('#rankTitle').textContent = (r.resultsStatus === 'final' ? 'Final' : 'Provisional') + ` rank list · ${r.participants} participants`;
+    YM.$('#rankTable').innerHTML = '<tr><th>Rank</th><th>Name</th><th>College</th><th>Score</th><th>Time (s)</th></tr>' +
+      r.rows.map(x => `<tr><td>${x.rank}</td><td>${YM.esc(x.name)}</td><td>${YM.esc(x.college)}</td><td>${x.score}</td><td>${x.timeS}</td></tr>`).join('');
+  }
+})();
+</script>
+</body></html>

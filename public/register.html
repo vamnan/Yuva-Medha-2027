@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Register – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body>
+<header class="top"><div class="wrap">
+  <a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a>
+  <nav class="links"><a href="/login">Log in</a></nav>
+</div></header>
+<main class="wrap narrow">
+  <div class="card" id="formCard">
+    <h1>Register</h1>
+    <p class="hint">One registration per student. Your details are checked against your NMO membership and college ID before quiz day.</p>
+    <div id="closed" class="msg warn hidden">Registration is closed.</div>
+    <form id="f" autocomplete="on" novalidate>
+      <label for="name">Full name (as on college ID)</label><input id="name" name="name" required autocomplete="name">
+      <label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email">
+      <label for="mobile">Mobile number</label>
+      <div class="row">
+        <input id="mobile" name="mobile" inputmode="numeric" maxlength="13" placeholder="10-digit mobile" required autocomplete="tel">
+        <button type="button" class="btn small navy" id="sendOtp" style="flex:0 0 auto">Send OTP</button>
+      </div>
+      <div id="otpRow" class="hidden">
+        <label for="otp">OTP</label>
+        <div class="row"><input id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code"><button type="button" class="btn small" id="verifyOtp" style="flex:0 0 auto">Verify</button></div>
+        <div class="hint" id="otpHint"></div>
+      </div>
+      <label for="nmo_id">NMO membership ID</label><input id="nmo_id" name="nmo_id" required>
+      <label for="college">College</label><input id="college" name="college" required placeholder="Full name of your medical college">
+      <div class="row">
+        <div><label for="category">Category</label><select id="category" name="category" required></select></div>
+        <div><label for="district">District</label><input id="district" name="district"></div>
+      </div>
+      <label for="id_doc">College ID card (photo or PDF, under 3 MB)</label><input id="id_doc" name="id_doc" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+      <label for="password">Create a password</label><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password">
+      <div class="hint">At least 8 characters. You will log in with your registration number or mobile and this password.</div>
+      <label class="check"><input type="checkbox" id="consent_data"> <span>I agree that my details and quiz activity (answers, timings, device and connection logs) are used to run the quiz, check fair play and publish results. Records are anonymised after results.</span></label>
+      <label class="check"><input type="checkbox" id="consent_research"> <span>Optional: my anonymised responses may be used by the Research Wing for item analysis and educational research.</span></label>
+      <div id="m" class="msg hidden"></div>
+      <button class="btn block" id="submit" style="margin-top:16px">Register</button>
+    </form>
+  </div>
+  <div class="card hidden" id="done">
+    <h1>Registered</h1>
+    <p>Your registration number is</p>
+    <p style="font-size:2rem;font-weight:700;color:var(--navy);font-family:var(--serif);margin:0" id="regNo"></p>
+    <p id="doneNote"></p>
+    <a class="btn" href="/login">Go to login</a>
+  </div>
+</main>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const m = YM.$('#m');
+  YM.$('#category').innerHTML = '<option value="">Select…</option>' + c.categories.map(x => `<option>${YM.esc(x)}</option>`).join('');
+  if (!c.registrationOpen) { YM.$('#closed').classList.remove('hidden'); YM.$('#f').classList.add('hidden'); return; }
+  let verified = !c.otp;
+  const otpField = c.otp; // 'mobile' | 'email' | null
+  if (!otpField) YM.$('#sendOtp').classList.add('hidden');
+  if (otpField === 'email') { // move the OTP button next to email
+    const row = document.createElement('div'); row.className = 'row';
+    const email = YM.$('#email'); email.parentNode.insertBefore(row, email); row.appendChild(email); row.appendChild(YM.$('#sendOtp'));
+    YM.$('#otpRow').remove(); row.after(Object.assign(document.createElement('div'), { id: 'otpSlot' }));
+  }
+  const otpRow = document.getElementById('otpRow') || (() => {
+    const d = document.createElement('div'); d.id = 'otpRow'; d.className = 'hidden';
+    d.innerHTML = '<label for="otp">OTP</label><div class="row"><input id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code"><button type="button" class="btn small" id="verifyOtp" style="flex:0 0 auto">Verify</button></div><div class="hint" id="otpHint"></div>';
+    YM.$('#otpSlot').appendChild(d); return d;
+  })();
+  const target = () => otpField === 'email' ? { email: YM.$('#email').value } : { mobile: YM.$('#mobile').value };
+  YM.$('#sendOtp').onclick = async () => {
+    const r = await YM.api('/api/otp/send', { body: { ...target(), purpose: 'register' } });
+    if (!r.ok) return YM.msg(m, YM.esc(r.error));
+    m.classList.add('hidden'); otpRow.classList.remove('hidden');
+    YM.$('#otpHint').textContent = 'Code sent to your ' + otpField + '. It is valid for 10 minutes.';
+    YM.$('#otp').focus();
+  };
+  document.addEventListener('click', async e => {
+    if (e.target.id !== 'verifyOtp') return;
+    const r = await YM.api('/api/otp/verify', { body: { ...target(), purpose: 'register', code: YM.$('#otp').value } });
+    if (!r.ok) return YM.msg(m, YM.esc(r.error));
+    verified = true; m.classList.add('hidden');
+    YM.$('#otpHint').textContent = '✓ Verified'; YM.$('#otpHint').style.color = 'var(--ok)';
+    YM.$('#sendOtp').disabled = true; YM.$(otpField === 'email' ? '#email' : '#mobile').readOnly = true;
+  });
+  YM.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    if (!verified) return YM.msg(m, `Please verify your ${otpField} with the OTP first.`);
+    if (!YM.$('#consent_data').checked) return YM.msg(m, 'Please tick the data notice to register.');
+    const fd = new FormData(YM.$('#f'));
+    fd.set('consent_data', '1'); fd.set('consent_research', YM.$('#consent_research').checked ? '1' : '0');
+    YM.$('#submit').disabled = true; YM.$('#submit').textContent = 'Registering…';
+    const r = await YM.api('/api/register', { form: fd });
+    YM.$('#submit').disabled = false; YM.$('#submit').textContent = 'Register';
+    if (!r.ok) return YM.msg(m, YM.esc(r.error));
+    YM.$('#formCard').classList.add('hidden'); YM.$('#done').classList.remove('hidden');
+    YM.$('#regNo').textContent = r.regNo;
+    YM.$('#doneNote').textContent = r.regStatus === 'pending'
+      ? 'Note it down. The organisers will verify your ID; check your status by logging in before quiz day.'
+      : 'Note it down. You are all set for quiz day.';
+  };
+})();
+</script>
+</body></html>

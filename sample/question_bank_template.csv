@@ -1,0 +1,5 @@
+slot,variant,section,difficulty,time_limit,stem,option_a,option_b,option_c,option_d,option_e,answer,explanation,image
+1,a,A,easy,,Write the question stem here,Option A text,Option B text,Option C text,Option D text,,B,One-line explanation shown after results,
+1,b,A,easy,,"Second variant of slot 1 (same topic, matched difficulty)",...,...,...,...,,D,...,
+1,c,A,easy,,Third variant of slot 1,...,...,...,...,,A,...,
+2,a,C,moderate,45,Image item: leave time_limit blank for 45 s automatically when image is filled,...,...,...,...,,C,...,forest_plot_01.png

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify certificate – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body>
+<header class="top"><div class="wrap"><a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a></div></header>
+<main class="wrap narrow"><div class="card">
+  <h1>Verify a certificate</h1>
+  <label for="c">Certificate ID</label>
+  <div class="row"><input id="c" placeholder="YM27-XXXXXXXXXX"><button class="btn" id="go" style="flex:0 0 auto">Verify</button></div>
+  <div id="m" class="msg hidden"></div>
+</div></main>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const run = async () => {
+    const code = YM.$('#c').value.trim(); if (!code) return;
+    const r = await YM.api('/api/verify/' + encodeURIComponent(code));
+    if (r.valid) YM.msg(YM.$('#m'), `<b>Valid.</b> ${YM.esc(r.name)}, ${YM.esc(r.college)} — ${YM.esc(r.award)}, ${YM.esc(r.title)}.`, 'ok');
+    else YM.msg(YM.$('#m'), 'No certificate matches this ID.', 'bad');
+  };
+  YM.$('#go').onclick = run;
+  const q = new URLSearchParams(location.search).get('c'); if (q) { YM.$('#c').value = q; run(); }
+})();
+</script>
+</body></html>

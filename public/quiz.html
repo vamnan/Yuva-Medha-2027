@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>Quiz – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body class="quiz">
+<div class="qbar">
+  <div class="wrap"><div><b id="qtitle">Yuva Medha 2027</b><div class="who" id="who"></div></div><div class="timer" id="timer">--</div></div>
+  <div class="tbar"><i id="tbar"></i></div>
+</div>
+
+<div class="qwrap">
+  <div class="qcard hidden" id="qcard">
+    <div class="watermark" id="wm"></div>
+    <div class="dots" id="dots"></div>
+    <div class="qmeta"><span id="qno"></span><span id="sec"></span></div>
+    <p class="stem" id="stem"></p>
+    <img class="qimg hidden" id="qimg" alt="Question image" draggable="false">
+    <div class="opts" id="opts"></div>
+    <div class="qactions">
+      <button class="btn ghost" id="skip">Skip</button>
+      <button class="btn" id="lock" disabled>Lock answer &amp; next</button>
+    </div>
+    <div class="msg warn hidden" id="toast" style="margin-top:12px"></div>
+  </div>
+
+  <div class="qcard hidden" id="donecard" style="text-align:center">
+    <h2>Your answers are recorded</h2>
+    <p id="doneNote"></p>
+    <p>Results are announced after an integrity check and a challenge window. Thank you for taking part.</p>
+    <a class="btn" href="/home">Back to my page</a>
+  </div>
+</div>
+
+<div class="overlay hidden" id="ov"><div class="box">
+  <h2 id="ovTitle"></h2><p id="ovText"></p>
+  <button class="btn light" id="ovBtn"></button>
+  <p class="hint" id="ovErr" style="color:#ffd7d7"></p>
+</div></div>
+
+<script src="/assets/common.js"></script>
+<script>
+(() => {
+  const $ = YM.$, esc = YM.esc;
+  let cfg, me, q = null, selected = null, localDeadline = 0, submitting = false, running = false, finished = false;
+  const docEl = document.documentElement;
+  const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const isFS = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  async function enterFS() {
+    if (!fsSupported || isFS()) return;
+    try { await (docEl.requestFullscreen ? docEl.requestFullscreen({ navigationUI: 'hide' }) : docEl.webkitRequestFullscreen()); } catch (e) {}
+  }
+
+  // ---- event log (queued so nothing is lost while offline) ----
+  const queue = [];
+  const lastSent = {};
+  function log(type, detail) {
+    if (!running && !['multi_tab', 'fs_unsupported'].includes(type)) return;
+    const n = Date.now();
+    if (lastSent[type] && n - lastSent[type] < 1500) return; // collapse bursts (one switch fires several events)
+    lastSent[type] = n;
+    queue.push({ type, detail }); flush();
+  }
+  async function flush() {
+    while (queue.length) {
+      const r = await YM.api('/api/quiz/event', { body: queue[0] });
+      if (r.network) return;
+      queue.shift();
+    }
+  }
+  window.addEventListener('online', () => { log('online'); flush(); });
+
+  // ---- overlays ----
+  function overlay(title, text, btnText, onClick) {
+    $('#ovTitle').textContent = title; $('#ovText').innerHTML = text;
+    $('#ovBtn').textContent = btnText; $('#ovBtn').classList.toggle('hidden', !btnText);
+    $('#ovBtn').onclick = onClick; $('#ovErr').textContent = '';
+    $('#ov').classList.remove('hidden');
+  }
+  const hideOverlay = () => $('#ov').classList.add('hidden');
+
+  // ---- integrity listeners ----
+  document.addEventListener('visibilitychange', () => { if (document.hidden) log('hidden', 'q' + (q ? q.qIndex + 1 : '')); });
+  window.addEventListener('blur', () => setTimeout(() => { if (!document.hidden) log('blur', 'q' + (q ? q.qIndex + 1 : '')); }, 300));
+  const onFS = () => {
+    if (!running || finished || !cfg.requireFullscreen || !fsSupported) return;
+    if (!isFS()) {
+      log('fs_exit', 'q' + (q ? q.qIndex + 1 : ''));
+      overlay('You left full screen', 'This has been recorded. The timer is still running.', 'Return to full screen', async () => { await enterFS(); if (isFS()) hideOverlay(); });
+    } else hideOverlay();
+  };
+  document.addEventListener('fullscreenchange', onFS); document.addEventListener('webkitfullscreenchange', onFS);
+  for (const ev of ['copy', 'cut', 'paste', 'contextmenu']) document.addEventListener(ev, e => { e.preventDefault(); log(ev === 'cut' ? 'copy' : ev); });
+  document.addEventListener('selectstart', e => e.preventDefault());
+  document.addEventListener('dragstart', e => e.preventDefault());
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'f12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k)) || ((e.ctrlKey || e.metaKey) && k === 'u')) { e.preventDefault(); log('devtools_key', k); return; }
+    if (k === 'printscreen' || ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(k))) { e.preventDefault(); log('print_key', k); return; }
+    if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a'].includes(k)) { e.preventDefault(); log('copy', 'key ' + k); return; }
+    if (!q || submitting || !running) return;
+    const idx = '1234'.indexOf(k) >= 0 ? '1234'.indexOf(k) : 'abcde'.indexOf(k);
+    if (idx >= 0 && idx < q.options.length) select(idx);
+    if (k === 'enter' && selected !== null) submit(selected);
+  });
+  let lastSize = innerWidth * innerHeight;
+  window.addEventListener('resize', () => { const s = innerWidth * innerHeight; if (running && s < lastSize * 0.7) log('resize', innerWidth + 'x' + innerHeight); lastSize = s; });
+  // Second tab guard
+  let bc = null;
+  try {
+    bc = new BroadcastChannel('ym-quiz');
+    bc.onmessage = e => {
+      if (e.data === 'hello') { bc.postMessage('here'); log('multi_tab', 'another tab opened'); }
+      if (e.data === 'here') { running = false; overlay('The quiz is already open', 'Close this tab and continue in the tab you opened first. This has been recorded.', null); log('multi_tab', 'second tab'); }
+    };
+    bc.postMessage('hello');
+  } catch (e) {}
+
+  // ---- rendering ----
+  function watermark(text) {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='160'><text x='10' y='90' transform='rotate(-20 160 80)' font-family='Arial' font-size='15' fill='%231F4E79'>${text}</text></svg>`;
+    $('#wm').style.backgroundImage = `url("data:image/svg+xml;utf8,${svg.replace(/#/g, '%23')}")`;
+  }
+  function render(p) {
+    q = p; selected = null; submitting = false;
+    localDeadline = Date.now() + p.remainingMs;
+    $('#qcard').classList.remove('hidden');
+    $('#qno').textContent = `Question ${p.qIndex + 1} of ${p.total}`;
+    $('#sec').textContent = p.section ? 'Section ' + p.section : '';
+    $('#stem').textContent = p.stem;
+    const img = $('#qimg');
+    if (p.image) { img.src = `/api/quiz/image?q=${p.qIndex}&r=${Date.now()}`; img.classList.remove('hidden'); } else { img.removeAttribute('src'); img.classList.add('hidden'); }
+    $('#opts').innerHTML = p.options.map((o, i) => `<button class="opt" data-i="${i}"><span class="k">${'ABCDE'[i]}</span><span>${esc(o)}</span></button>`).join('');
+    $('#opts').querySelectorAll('.opt').forEach(b => b.onclick = () => select(Number(b.dataset.i)));
+    $('#lock').disabled = true; $('#skip').disabled = false;
+    $('#dots').innerHTML = Array.from({ length: p.total }, (_, i) => `<i class="${i < p.qIndex ? 'done' : i === p.qIndex ? 'now' : ''}"></i>`).join('');
+    window.scrollTo(0, 0);
+  }
+  function select(i) {
+    if (submitting) return;
+    selected = i;
+    $('#opts').querySelectorAll('.opt').forEach(b => b.classList.toggle('sel', Number(b.dataset.i) === i));
+    $('#lock').disabled = false;
+  }
+  function tick() {
+    if (!q || finished) return;
+    const rem = Math.max(0, localDeadline - Date.now());
+    const s = Math.ceil(rem / 1000);
+    $('#timer').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('#timer').classList.toggle('low', s <= 5);
+    $('#tbar').style.width = (100 * rem / (q.timeLimit * 1000)) + '%';
+    if (rem <= 0 && !submitting) submit(selected, true);
+  }
+  setInterval(tick, 200);
+  $('#lock').onclick = () => { if (selected !== null) submit(selected); };
+  $('#skip').onclick = () => submit(null);
+
+  function showDone(p) {
+    finished = true; running = false; q = null;
+    $('#qcard').classList.add('hidden'); $('#donecard').classList.remove('hidden');
+    $('#timer').textContent = 'Done'; $('#tbar').style.width = '0';
+    $('#doneNote').textContent = p && p.total ? `You answered ${p.answered} of ${p.total} questions.` : '';
+    sessionStorage.removeItem('ym_pledge');
+    hideOverlay();
+    if (isFS()) { try { Promise.resolve((document.exitFullscreen || document.webkitExitFullscreen).call(document)).catch(() => {}); } catch (e) {} }
+  }
+  function handle(p) {
+    if (p.status === 401) { running = false; location.href = '/login?why=' + (p.reason || ''); return; }
+    if (!p.ok) { overlay('Something went wrong', esc(p.error || 'Please try again.'), 'Try again', resume); return; }
+    if (p.done) return showDone(p);
+    if (p.accepted === false) { $('#toast').textContent = 'Your last answer reached the server after its time ran out, so it was not counted.'; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 4000); }
+    render(p);
+  }
+  async function submit(choice, auto) {
+    if (!q || submitting) return;
+    submitting = true;
+    $('#lock').disabled = true; $('#skip').disabled = true;
+    $('#opts').querySelectorAll('.opt').forEach(b => b.disabled = true);
+    const body = { qIndex: q.qIndex, choice: choice === undefined ? null : choice };
+    for (let tryNo = 0; tryNo < 4; tryNo++) {
+      const r = await YM.api('/api/quiz/answer', { body });
+      if (!r.network) return handle(r);
+      overlay('Connection lost', 'Trying to reconnect… Your timer continues on the server.', null);
+      await new Promise(res => setTimeout(res, 1500 * (tryNo + 1)));
+    }
+    overlay('Connection lost', 'Check your internet, then continue. Questions that expire while you are offline score 0.', 'Reconnect', resume);
+  }
+  async function resume() {
+    $('#ovErr').textContent = '';
+    if (cfg.requireFullscreen) await enterFS();
+    const r = await YM.api('/api/quiz/current');
+    if (r.network) { $('#ovErr').textContent = 'Still offline. Try again in a moment.'; return; }
+    hideOverlay(); running = true; handle(r);
+  }
+  async function begin() {
+    $('#ovErr').textContent = '';
+    if (cfg.requireFullscreen) await enterFS();
+    const r = await YM.api('/api/quiz/start', { body: { pledge: true } });
+    if (!r.ok) { $('#ovErr').textContent = r.error || 'Could not start.'; return; }
+    hideOverlay(); running = true; handle(r);
+  }
+
+  (async () => {
+    cfg = await YM.config(); YM.header(cfg); $('#qtitle').textContent = cfg.title;
+    me = await YM.api('/api/me');
+    if (!me.ok) { location.href = '/login' + (me.reason ? '?why=' + me.reason : ''); return; }
+    $('#who').textContent = `${me.student.regNo} · ${me.student.name}`;
+    watermark(esc(`${me.student.regNo} · ${me.student.name}`));
+    if (cfg.requireFullscreen && !fsSupported) log('fs_unsupported', navigator.userAgent.slice(0, 80));
+    const a = me.attempt;
+    if (a && a.status !== 'in_progress') return showDone(null);
+    if (a) return overlay('Continue your quiz', `You are at question ${a.current + 1} of ${a.total}. The timer has kept running.`, cfg.requireFullscreen && fsSupported ? 'Enter full screen and continue' : 'Continue', resume);
+    if (!sessionStorage.getItem('ym_pledge')) { location.href = '/home'; return; }
+    overlay('Ready?', `${cfg.totalQuestions} questions, one at a time, each with its own timer. You cannot go back.`, cfg.requireFullscreen && fsSupported ? 'Enter full screen and begin' : 'Begin', begin);
+  })();
+})();
+</script>
+</body></html>

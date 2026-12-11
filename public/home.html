@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My quiz – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body>
+<header class="top"><div class="wrap">
+  <a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a>
+  <nav class="links"><a href="#" id="logout">Log out</a></nav>
+</div></header>
+<main class="wrap narrow">
+  <div class="card">
+    <h2 id="hello">Welcome</h2>
+    <p id="meta" class="hint"></p>
+    <div id="status"></div>
+  </div>
+
+  <div class="card hidden" id="waitCard">
+    <h3>Quiz starts</h3>
+    <p id="startAt" style="font-weight:600"></p>
+    <div class="countdown" id="cd" style="color:var(--navy)"></div>
+    <p class="hint" id="waitNote"></p>
+  </div>
+
+  <div class="card hidden" id="startCard">
+    <h2>Before you start</h2>
+    <ul>
+      <li>Use one device with a steady connection and enough charge. Close other apps and tabs.</li>
+      <li>The quiz opens in full screen. Leaving full screen, switching apps or tabs, copying and pasting are recorded and reviewed.</li>
+      <li>Questions come one at a time with their own timer. <b>You cannot go back.</b> When time runs out, the quiz moves on.</li>
+      <li id="markRule">+1 for a correct answer, −0.25 for a wrong one, 0 if skipped. If unsure, skip.</li>
+      <li>If your connection drops, log in again quickly: the timer keeps running on the server, and a question that expires while you are away scores 0.</li>
+      <li>Logging in on a second device ends the first session, and it is recorded.</li>
+      <li>Top ranks are verified by a short video call: identity against your college ID, and two questions from your own paper explained in your own words.</li>
+    </ul>
+    <label class="check"><input type="checkbox" id="pledge"> <span><b>Integrity pledge.</b> I will attempt this quiz alone, without help from any person, book, website, AI tool or second device, and I will not record or share the questions. I understand that breaking this pledge leads to disqualification.</span></label>
+    <div id="m" class="msg hidden"></div>
+    <button class="btn block" id="startBtn" style="margin-top:16px" disabled>Start the quiz</button>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h3>Results</h3>
+    <p id="resultNote"></p>
+    <a class="btn" href="/results" id="resultBtn">View my result</a>
+  </div>
+</main>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const me = await YM.api('/api/me');
+  if (!me.ok) { location.href = '/login' + (me.reason === 'session_replaced' ? '?why=session_replaced' : ''); return; }
+  YM.syncClock(me.timeline.now);
+  const s = me.student, t = me.timeline, a = me.attempt;
+  YM.$('#hello').textContent = 'Welcome, ' + s.name;
+  YM.$('#meta').textContent = `${s.regNo} · ${s.category} · ${s.college}`;
+  YM.$('#markRule').textContent = `+1 for a correct answer, −${c.negativeMark} for a wrong one, 0 if skipped. If unsure, skip.`;
+  const st = YM.$('#status');
+  const approved = !me.approvalRequired || s.status === 'approved';
+  if (s.status === 'pending' && me.approvalRequired) st.innerHTML = '<div class="msg warn">Registration received. The organisers are verifying your ID; check back here before quiz day.</div>';
+  else if (s.status === 'rejected') st.innerHTML = `<div class="msg bad">Your registration could not be verified.${s.statusNote ? ' Reason: ' + YM.esc(s.statusNote) : ''} Contact the organisers${c.support ? ' (' + YM.esc(c.support) + ')' : ''}.</div>`;
+  else st.innerHTML = '<div class="msg ok">Verified. You are registered for the quiz.</div>';
+
+  YM.$('#logout').onclick = async e => { e.preventDefault(); await YM.api('/api/logout', { body: {} }); location.href = '/'; };
+
+  if (a && a.status === 'in_progress') {
+    YM.$('#startCard').classList.remove('hidden');
+    YM.$('#startCard').querySelector('h2').textContent = 'Your quiz is in progress';
+    YM.$('#pledge').checked = true; YM.$('#pledge').disabled = true;
+    YM.$('#startBtn').disabled = false; YM.$('#startBtn').textContent = `Resume at question ${a.current + 1} of ${a.total}`;
+    YM.$('#startBtn').onclick = () => location.href = '/quiz';
+    return;
+  }
+  if (a) {
+    YM.$('#resultCard').classList.remove('hidden');
+    YM.$('#resultNote').textContent = c.resultsStatus === 'hidden' ? 'You have completed the quiz. Results will appear here once published.' : (c.resultsStatus === 'final' ? 'The final rank list is out.' : 'The provisional rank list is out.');
+    if (c.resultsStatus === 'hidden') YM.$('#resultBtn').classList.add('hidden');
+    return;
+  }
+  if (!approved) return;
+
+  YM.$('#waitCard').classList.remove('hidden');
+  YM.$('#startAt').textContent = YM.ist(t.start);
+  YM.$('#startCard').classList.remove('hidden');
+  const pledge = YM.$('#pledge'), btn = YM.$('#startBtn');
+  const tick = () => {
+    const n = YM.now();
+    if (n < t.start) {
+      YM.$('#cd').innerHTML = YM.countdownHTML(t.start - n);
+      YM.$('#waitNote').textContent = n < t.loginOpen ? `Come back from ${YM.istT(t.loginOpen)} on quiz day.` : 'Read the rules and tick the pledge. The button unlocks at the start time.';
+      btn.disabled = true; btn.textContent = 'Starts at ' + YM.istT(t.start);
+    } else if (n < t.lateCutoff) {
+      YM.$('#waitCard').classList.add('hidden');
+      btn.disabled = !pledge.checked;
+      btn.textContent = `Start the quiz · entry closes ${YM.istT(t.lateCutoff)}`;
+    } else {
+      YM.$('#waitCard').classList.add('hidden');
+      btn.disabled = true; btn.textContent = 'Entry has closed';
+    }
+  };
+  pledge.onchange = tick; tick(); setInterval(tick, 1000);
+  btn.onclick = () => {
+    if (!pledge.checked) return YM.msg(YM.$('#m'), 'Please tick the integrity pledge.');
+    sessionStorage.setItem('ym_pledge', '1');
+    location.href = '/quiz';
+  };
+})();
+</script>
+</body></html>

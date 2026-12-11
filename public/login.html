@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log in – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head><body>
+<header class="top"><div class="wrap">
+  <a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a>
+  <nav class="links"><a href="/register">Register</a></nav>
+</div></header>
+<main class="wrap narrow">
+  <div class="card" id="loginCard">
+    <h1>Log in</h1>
+    <div id="why" class="msg warn hidden"></div>
+    <form id="f">
+      <label for="id">Registration number or mobile</label><input id="id" required autocomplete="username" placeholder="YM27-00001 or 98xxxxxxxx">
+      <label for="pw">Password</label><input id="pw" type="password" required autocomplete="current-password">
+      <div id="m" class="msg hidden"></div>
+      <button class="btn block" style="margin-top:16px">Log in</button>
+    </form>
+    <p class="hint" style="margin-top:14px">Logging in here ends any session open on another device. <a href="#" id="forgot">Forgot password?</a></p>
+  </div>
+  <div class="card hidden" id="resetCard">
+    <h2>Reset password</h2>
+    <label for="rt" id="rtLabel">Registered mobile</label>
+    <div class="row"><input id="rt"><button type="button" class="btn small navy" id="rsend" style="flex:0 0 auto">Send OTP</button></div>
+    <label for="rc">OTP</label><input id="rc" inputmode="numeric" maxlength="6">
+    <label for="rp">New password</label><input id="rp" type="password" minlength="8" autocomplete="new-password">
+    <div id="rm" class="msg hidden"></div>
+    <button class="btn block" id="rgo" style="margin-top:16px">Set new password</button>
+    <p class="hint"><a href="/login">Back to login</a></p>
+  </div>
+</main>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const q = new URLSearchParams(location.search);
+  if (q.get('why') === 'session_replaced') YM.msg(YM.$('#why'), 'You were logged out because your account was opened on another device. If that was not you, log in again now and tell the organisers.', 'warn');
+  YM.$('#f').onsubmit = async e => {
+    e.preventDefault();
+    const r = await YM.api('/api/login', { body: { id: YM.$('#id').value, password: YM.$('#pw').value } });
+    if (!r.ok) return YM.msg(YM.$('#m'), YM.esc(r.error));
+    location.href = '/home';
+  };
+  const field = c.otp || 'mobile';
+  YM.$('#rtLabel').textContent = field === 'email' ? 'Registered email' : 'Registered mobile';
+  YM.$('#forgot').onclick = e => {
+    e.preventDefault();
+    if (!c.otp) return YM.msg(YM.$('#m'), 'Please contact the organisers to reset your password.' + (c.support ? ' (' + YM.esc(c.support) + ')' : ''), 'info');
+    YM.$('#loginCard').classList.add('hidden'); YM.$('#resetCard').classList.remove('hidden');
+  };
+  const body = () => ({ [field]: YM.$('#rt').value, purpose: 'reset' });
+  YM.$('#rsend').onclick = async () => {
+    const r = await YM.api('/api/otp/send', { body: body() });
+    YM.msg(YM.$('#rm'), r.ok ? 'If this ' + field + ' is registered, a code has been sent.' : YM.esc(r.error), r.ok ? 'info' : 'bad');
+  };
+  YM.$('#rgo').onclick = async () => {
+    const r = await YM.api('/api/password/reset', { body: { ...body(), code: YM.$('#rc').value, password: YM.$('#rp').value } });
+    if (!r.ok) return YM.msg(YM.$('#rm'), YM.esc(r.error));
+    YM.msg(YM.$('#rm'), 'Password changed. <a href="/login">Log in</a>.', 'ok');
+  };
+})();
+</script>
+</body></html>

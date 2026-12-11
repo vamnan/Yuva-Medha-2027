@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:16px 0 0;border-bottom:2px solid var(--line)}
+.tabs button{border:0;background:none;padding:10px 14px;font-size:.95rem;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button.on{color:var(--navy);border-color:var(--blue)}
+.wide{max-width:1280px}
+.scroll{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
+.flag{display:block;font-size:.8rem;color:var(--bad)}
+.modal{position:fixed;inset:0;background:rgba(10,25,45,.55);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;z-index:40;overflow:auto}
+.modal .card{max-width:1000px;width:100%;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.bar input,.bar select{width:auto}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.good{color:var(--ok);font-weight:600} .poor{color:var(--bad);font-weight:600} .fair{color:var(--warn);font-weight:600}
+</style>
+</head><body>
+<header class="top"><div class="wrap wide">
+  <span class="brand">Yuva Medha 2027 · Admin<small id="phase"></small></span>
+  <nav class="links"><a href="/" target="_blank">Public site</a><a href="#" id="logout" class="hidden">Log out</a></nav>
+</div></header>
+<main class="wrap wide">
+  <div class="card narrow hidden" id="loginCard" style="margin:40px auto">
+    <h2>Admin login</h2>
+    <input type="password" id="apw" placeholder="Admin password" autocomplete="current-password">
+    <div id="lm" class="msg hidden"></div>
+    <button class="btn block" id="alogin" style="margin-top:12px">Log in</button>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="tabs" id="tabs">
+      <button data-t="dash" class="on">Live dashboard</button><button data-t="reg">Registrations</button><button data-t="bank">Question bank</button>
+      <button data-t="res">Results &amp; integrity</button><button data-t="ia">Item analysis</button><button data-t="ch">Challenges</button>
+      <button data-t="set">Settings</button><button data-t="exp">Exports &amp; reset</button>
+    </div>
+
+    <section id="t-dash">
+      <div class="card"><div class="grid" id="kpis"></div></div>
+      <div class="grid">
+        <div class="card"><h3>Students in progress, by question</h3><div id="prog" class="hint">No one is in the quiz right now.</div></div>
+        <div class="card"><h3>Integrity events, last 5 minutes</h3><div id="recent" class="hint">None.</div></div>
+      </div>
+      <p class="hint">Refreshes every 5 seconds.</p>
+    </section>
+
+    <section id="t-reg" class="hidden">
+      <div class="bar">
+        <select id="regFilter"><option value="">All</option><option value="pending" selected>Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
+        <input id="regSearch" placeholder="Search name, ID, college…">
+        <button class="btn small ok" id="approveSel">Approve selected</button>
+        <button class="btn small danger" id="rejectSel">Reject selected…</button>
+        <span class="hint" id="regCount"></span>
+      </div>
+      <div class="scroll"><table class="t" id="regTable"></table></div>
+    </section>
+
+    <section id="t-bank" class="hidden">
+      <div class="card">
+        <h3>1. Upload images (for image or data items)</h3>
+        <p class="hint">Upload PNG/JPG files first, then put the file name in the CSV's <code>image</code> column. Images are only sent to a student while that question is on their screen.</p>
+        <div class="bar"><input type="file" id="media" multiple accept="image/*"><button class="btn small" id="upMedia">Upload images</button><span id="mediaMsg" class="hint"></span></div>
+        <h3 style="margin-top:18px">2. Import the question bank (CSV)</h3>
+        <p class="hint">Columns: slot, variant, section, difficulty, time_limit, stem, option_a…option_e, answer (A–E), explanation, image. Each slot is one paper position; give each slot several matched variants (a, b, c) and each student gets one at random. Blank time_limit = 30 s, or 45 s when an image is set. Importing replaces the whole bank and is blocked once attempts exist. <a href="/api/admin/items/template.csv">Download template</a></p>
+        <div class="bar"><input type="file" id="csv" accept=".csv,text/csv"><button class="btn small" id="upCsv">Import CSV</button></div>
+        <div id="bankMsg" class="msg hidden"></div>
+      </div>
+      <div class="card">
+        <h3>Bank <span class="hint" id="bankSummary"></span></h3>
+        <p class="hint">Key corrections and withdrawals re-score every student at once. Use them after the challenge window.</p>
+        <div class="scroll"><table class="t" id="bankTable"></table></div>
+      </div>
+    </section>
+
+    <section id="t-res" class="hidden">
+      <div class="bar">
+        <button class="btn small" id="resReload">Refresh</button>
+        <label class="check" style="margin:0"><input type="checkbox" id="flagOnly"> Flagged only</label>
+        <span class="hint">Red flags start a review; grey notes are context only. Neither decides anything on its own. Open an attempt to see its full log, then record a decision.</span>
+      </div>
+      <div class="scroll"><table class="t" id="resTable"></table></div>
+    </section>
+
+    <section id="t-ia" class="hidden">
+      <div class="bar"><button class="btn small" id="iaReload">Refresh</button><a class="btn small ghost" href="/api/admin/export/item_analysis.csv">Download CSV</a><span class="hint" id="iaNote"></span></div>
+      <p class="hint">p = proportion correct. DI = upper 27% minus lower 27% proportion correct (≥0.30 good, 0.20–0.29 acceptable, &lt;0.20 poor). r<sub>pb</sub> = point-biserial with total score. NFD = non-functional distractors (chosen by &lt;5%). Compare variants within a slot: they should perform alike.</p>
+      <div class="scroll"><table class="t" id="iaTable"></table></div>
+    </section>
+
+    <section id="t-ch" class="hidden">
+      <div class="bar"><button class="btn small" id="chReload">Refresh</button><span class="hint">Decide each item once, then apply any key change in the Question bank tab.</span></div>
+      <div id="chList"></div>
+    </section>
+
+    <section id="t-set" class="hidden">
+      <div class="card">
+        <form id="setForm"></form>
+        <div id="setMsg" class="msg hidden"></div>
+        <button class="btn" id="saveSet" style="margin-top:12px">Save settings</button>
+      </div>
+    </section>
+
+    <section id="t-exp" class="hidden">
+      <div class="card">
+        <h3>Exports (CSV, opens in Excel)</h3>
+        <div class="bar">
+          <a class="btn small" href="/api/admin/export/registrations.csv">Registrations</a>
+          <a class="btn small" href="/api/admin/export/results.csv">Results with flags</a>
+          <a class="btn small" href="/api/admin/export/responses.csv">All responses</a>
+          <a class="btn small" href="/api/admin/export/events.csv">Integrity event log</a>
+          <a class="btn small" href="/api/admin/export/item_analysis.csv">Item analysis</a>
+        </div>
+        <p class="hint">Back up all five right after the quiz closes, and keep a copy of the <code>data/</code> folder.</p>
+      </div>
+      <div class="card" style="border-color:#e3b4b4">
+        <h3 style="color:var(--bad)">Danger zone (dry runs only)</h3>
+        <p>Use after the 5 January dry run to wipe test attempts before the real quiz.</p>
+        <div class="bar">
+          <select id="resetWhat"><option value="attempts">Clear all attempts, responses, events and challenges</option><option value="everything">Clear everything including registrations</option></select>
+          <input id="resetConfirm" placeholder="Type RESET">
+          <button class="btn small danger" id="resetBtn">Clear</button>
+        </div>
+        <div id="resetMsg" class="hint"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="modal hidden" id="modal"><div class="card" id="modalBody"></div></div>
+
+<script src="/assets/common.js"></script>
+<script>
+const $ = YM.$, esc = YM.esc, api = YM.api;
+const istS = ms => ms ? new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+let current = 'dash', dashTimer = null;
+
+async function boot() {
+  const r = await api('/api/admin/stats');
+  if (r.status === 401) { $('#loginCard').classList.remove('hidden'); return; }
+  $('#app').classList.remove('hidden'); $('#logout').classList.remove('hidden');
+  show('dash');
+}
+$('#alogin').onclick = async () => {
+  const r = await api('/api/admin/login', { body: { password: $('#apw').value } });
+  if (!r.ok) return YM.msg($('#lm'), esc(r.error));
+  $('#loginCard').classList.add('hidden'); boot();
+};
+$('#apw').onkeydown = e => { if (e.key === 'Enter') $('#alogin').click(); };
+$('#logout').onclick = async e => { e.preventDefault(); await api('/api/admin/logout', { body: {} }); location.reload(); };
+$('#tabs').onclick = e => { if (e.target.dataset.t) show(e.target.dataset.t); };
+function show(t) {
+  current = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('section[id^=t-]').forEach(s => s.classList.toggle('hidden', s.id !== 't-' + t));
+  clearInterval(dashTimer);
+  ({ dash: () => { loadDash(); dashTimer = setInterval(loadDash, 5000); }, reg: loadReg, bank: loadBank, res: loadRes, ia: loadIA, ch: loadCh, set: loadSet, exp: () => {} })[t]();
+}
+
+// ---------- dashboard ----------
+async function loadDash() {
+  const r = await api('/api/admin/stats'); if (!r.ok) return;
+  const t = r.timeline;
+  const phaseText = { upcoming: 'Before login opens', lobby: 'Login open — waiting for start', live: 'LIVE — entry open', running: 'Running — entry closed', closed: 'Closed' }[t.phase];
+  $('#phase').textContent = `${phaseText} · start ${istS(t.start)} · OTP: ${r.otpChannel}`;
+  const k = (v, l) => `<div class="kpi"><b>${v ?? 0}</b><span>${l}</span></div>`;
+  $('#kpis').innerHTML = k((r.reg.pending || 0) + (r.reg.approved || 0) + (r.reg.rejected || 0), 'Registered') + k(r.reg.approved, 'Approved') + k(r.reg.pending, 'Pending check') +
+    k(r.att.in_progress, 'In the quiz now') + k((r.att.completed || 0) + (r.att.closed || 0), 'Finished') + k(r.items.slots + ' / ' + r.items.n, 'Slots / items') + k(r.challenges, 'Open challenges');
+  $('#prog').innerHTML = r.progress.length ? '<table class="t"><tr><th>Question</th><th>Students</th></tr>' + r.progress.map(p => `<tr><td>${p.q + 1}</td><td>${p.c}</td></tr>`).join('') + '</table>' : 'No one is in the quiz right now.';
+  $('#recent').innerHTML = r.recent.length ? '<table class="t"><tr><th>Event</th><th>Count</th></tr>' + r.recent.map(p => `<tr><td>${esc(p.type)}</td><td>${p.c}</td></tr>`).join('') + '</table>' : 'None.';
+}
+
+// ---------- registrations ----------
+let regRows = [];
+async function loadReg() {
+  const st = $('#regFilter').value;
+  const r = await api('/api/admin/students' + (st ? '?status=' + st : '')); regRows = r.rows || []; drawReg();
+}
+function drawReg() {
+  const q = $('#regSearch').value.toLowerCase();
+  const rows = regRows.filter(x => !q || [x.reg_no, x.name, x.nmo_id, x.college, x.email, x.mobile].join(' ').toLowerCase().includes(q));
+  $('#regCount').textContent = rows.length + ' shown';
+  $('#regTable').innerHTML = '<tr><th><input type="checkbox" id="selAll"></th><th>Reg no</th><th>Name</th><th>NMO ID</th><th>College / category</th><th>Contact</th><th>ID card</th><th>Status</th></tr>' +
+    rows.map(x => `<tr><td><input type="checkbox" class="sel" value="${x.id}"></td><td>${esc(x.reg_no)}</td><td>${esc(x.name)}${x.possible_duplicate ? ' <span class="pill warn">same name + college</span>' : ''}</td><td>${esc(x.nmo_id)}</td>
+      <td>${esc(x.college)}<br><span class="hint">${esc(x.category)}${x.district ? ' · ' + esc(x.district) : ''}</span></td><td>${esc(x.mobile)}<br><span class="hint">${esc(x.email)}</span></td>
+      <td>${x.has_doc ? `<a href="/api/admin/students/${x.id}/iddoc" target="_blank">View</a>` : '—'}</td>
+      <td><span class="pill ${x.status === 'approved' ? 'ok' : x.status === 'rejected' ? 'bad' : 'warn'}">${x.status}</span>${x.status_note ? '<br><span class="hint">' + esc(x.status_note) + '</span>' : ''}</td></tr>`).join('');
+  $('#selAll').onchange = e => document.querySelectorAll('.sel').forEach(c => c.checked = e.target.checked);
+}
+$('#regFilter').onchange = loadReg; $('#regSearch').oninput = drawReg;
+async function setStatus(status, note) {
+  const ids = [...document.querySelectorAll('.sel:checked')].map(c => Number(c.value));
+  if (!ids.length) return alert('Select at least one student.');
+  await api('/api/admin/students/status', { body: { ids, status, note } }); loadReg();
+}
+$('#approveSel').onclick = () => setStatus('approved');
+$('#rejectSel').onclick = () => { const note = prompt('Reason shown to the student (e.g. "ID card unreadable — please re-register"):'); if (note !== null) setStatus('rejected', note); };
+
+// ---------- bank ----------
+async function loadBank() {
+  const r = await api('/api/admin/items'); const rows = r.rows || [];
+  const slots = new Set(rows.map(x => x.slot)).size;
+  $('#bankSummary').textContent = `· ${rows.length} items in ${slots} slots`;
+  $('#bankTable').innerHTML = '<tr><th>Slot</th><th>Var</th><th>Sec</th><th>Diff</th><th>Time</th><th>Question and options (key in green)</th><th>Key change</th></tr>' +
+    rows.map(x => {
+      const acc = x.accepted || [x.answer];
+      return `<tr><td>${x.slot}</td><td>${esc(x.variant)}</td><td>${esc(x.section)}</td><td>${esc(x.difficulty)}</td><td>${x.time_limit}s</td>
+      <td><b>${esc(x.stem)}</b>${x.image ? ` <a href="/api/admin/media/${encodeURIComponent(x.image)}" target="_blank">[image]</a>` : ''}<br>${x.options.map((o, i) => `<span class="${acc.includes(i) ? 'good' : ''}">${'ABCDE'[i]}. ${esc(o)}</span>`).join('<br>')}
+      ${x.explanation ? `<br><span class="hint">${esc(x.explanation)}</span>` : ''}${x.dropped ? '<br><span class="pill bad">Withdrawn: +1 to all</span>' : ''}${x.accepted ? '<br><span class="pill warn">Key corrected</span>' : ''}</td>
+      <td style="white-space:nowrap">${x.options.map((_, i) => `<label class="check" style="margin:2px 0"><input type="checkbox" class="acc${x.id}" value="${i}" ${acc.includes(i) ? 'checked' : ''}> ${'ABCDE'[i]}</label>`).join('')}
+      <label class="check" style="margin:4px 0"><input type="checkbox" id="drop${x.id}" ${x.dropped ? 'checked' : ''}> Withdraw</label>
+      <button class="btn small" onclick="saveKey(${x.id})">Apply</button></td></tr>`;
+    }).join('');
+}
+window.saveKey = async id => {
+  const accepted = [...document.querySelectorAll('.acc' + id + ':checked')].map(c => Number(c.value));
+  if (!confirm('This re-scores every student who received this item. Continue?')) return;
+  const r = await api(`/api/admin/items/${id}/key`, { body: { accepted, dropped: document.getElementById('drop' + id).checked } });
+  if (!r.ok) alert(r.error); loadBank();
+};
+$('#upMedia').onclick = async () => {
+  const fd = new FormData(); for (const f of $('#media').files) fd.append('files', f);
+  const r = await api('/api/admin/media', { form: fd });
+  $('#mediaMsg').textContent = r.ok ? `Uploaded: ${r.saved.join(', ') || 'nothing (images only)'}` : r.error;
+};
+$('#upCsv').onclick = async () => {
+  if (!$('#csv').files[0]) return;
+  const fd = new FormData(); fd.append('file', $('#csv').files[0]);
+  const r = await api('/api/admin/items/import', { form: fd });
+  if (!r.ok) return YM.msg($('#bankMsg'), esc(r.error) + (r.errors ? '<ul>' + r.errors.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>' : ''));
+  YM.msg($('#bankMsg'), `Imported ${r.imported} items in ${r.slots} slots. Longest possible paper: about ${r.maxPaperMinutes} minutes.${r.uneven.length ? ' Note: slots ' + r.uneven.join(', ') + ' have a different number of variants from the rest.' : ''}`, 'ok');
+  loadBank();
+};
+
+// ---------- results ----------
+let resRows = [];
+async function loadRes() { const r = await api('/api/admin/results'); resRows = r.rows || []; drawRes(); }
+function drawRes() {
+  const rows = $('#flagOnly').checked ? resRows.filter(x => x.flags.length) : resRows;
+  $('#resTable').innerHTML = '<tr><th>Rank</th><th>Reg no</th><th>Name / college</th><th>Score</th><th>C·W·S</th><th>Time (s)</th><th>Status</th><th>Flags</th><th></th></tr>' +
+    rows.map(x => `<tr><td>${x.rank ?? '<span class="pill bad">DQ</span>'}</td><td>${esc(x.regNo)}</td><td>${esc(x.name)}<br><span class="hint">${esc(x.college)}</span></td>
+    <td class="num">${x.score}</td><td>${x.correct}·${x.wrong}·${x.unanswered}</td><td class="num">${x.timeS}</td><td>${esc(x.status)}${x.reviewNote ? '<br><span class="hint">' + esc(x.reviewNote) + '</span>' : ''}</td>
+    <td>${x.flags.map(f => `<span class="flag">${esc(f)}</span>`).join('') || (x.notes.length ? '' : '—')}${x.notes.map(f => `<span class="flag" style="color:var(--muted)">${esc(f)}</span>`).join('')}</td><td><button class="btn small ghost" onclick="openAttempt(${x.attemptId})">Open</button></td></tr>`).join('');
+}
+$('#resReload').onclick = loadRes; $('#flagOnly').onchange = drawRes;
+window.openAttempt = async id => {
+  const r = await api('/api/admin/attempt/' + id); const a = r.attempt;
+  $('#modalBody').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2>${esc(a.reg_no)} · ${esc(a.name)}</h2><button class="btn small ghost" onclick="closeModal()">Close</button></div>
+    <p class="hint">${esc(a.college)} · started ${istS(a.started_at)} · ${esc(a.status)} ${a.finished_at ? 'at ' + istS(a.finished_at) : ''} · start IP ${esc(a.ip_start)}<br>${esc(a.ua_start)}</p>
+    <h3>Decision</h3>
+    <label class="check"><input type="checkbox" id="dq" ${a.dq ? 'checked' : ''}> Disqualify (removed from the rank list)</label>
+    <input id="dqReason" placeholder="Reason for disqualification (recorded)" value="${esc(a.dq_reason || '')}" style="margin:6px 0">
+    <input id="revNote" placeholder="Panel note (e.g. 'Reviewed; flags explained by poor network')" value="${esc(a.review_note || '')}">
+    <button class="btn small" style="margin-top:8px" onclick="saveReview(${a.id})">Save decision</button>
+    <h3 style="margin-top:18px">Responses</h3>
+    <div class="scroll" style="max-height:40vh"><table class="t"><tr><th>#</th><th>Slot/var</th><th>Diff</th><th>Question</th><th>Chose</th><th>Key</th><th>Result</th><th>Time (s)</th></tr>
+    ${r.responses.map(x => `<tr><td>${x.q}</td><td>${x.slot}${esc(x.variant)}</td><td>${esc(x.difficulty)}</td><td>${esc(x.stem)}</td><td>${x.chosen ?? '—'}</td><td>${x.key}</td><td class="${x.outcome === 'correct' ? 'good' : x.outcome === 'wrong' ? 'poor' : ''}">${x.outcome}</td><td class="num">${x.timeS ?? ''}</td></tr>`).join('')}</table></div>
+    <h3 style="margin-top:18px">Event log</h3>
+    <div class="scroll" style="max-height:35vh"><table class="t"><tr><th>Time</th><th>Event</th><th>Q</th><th>Detail</th><th>IP</th></tr>
+    ${r.events.map(e => `<tr><td>${istS(e.at)}</td><td>${esc(e.type)}</td><td>${e.q_index == null ? '' : e.q_index + 1}</td><td>${esc(e.detail || '')}</td><td>${esc(e.ip || '')}</td></tr>`).join('')}</table></div>
+    <h3 style="margin-top:18px">Logins</h3>
+    <table class="t"><tr><th>Time</th><th>IP</th><th>Device</th><th>Ended</th></tr>${r.sessions.map(s => `<tr><td>${istS(s.created_at)}</td><td>${esc(s.ip)}</td><td style="font-size:.8rem">${esc(s.ua)}</td><td>${s.revoked ? 'yes' : ''}</td></tr>`).join('')}</table>`;
+  $('#modal').classList.remove('hidden');
+};
+window.closeModal = () => $('#modal').classList.add('hidden');
+window.saveReview = async id => {
+  await api(`/api/admin/attempt/${id}/review`, { body: { dq: $('#dq').checked, reason: $('#dqReason').value, note: $('#revNote').value } });
+  closeModal(); loadRes();
+};
+
+// ---------- item analysis ----------
+async function loadIA() {
+  const r = await api('/api/admin/item-analysis');
+  $('#iaNote').textContent = `${r.n} attempts; upper/lower groups of ${r.groupSize}`;
+  const cls = (v, g, f) => v == null ? '' : v >= g ? 'good' : v >= f ? 'fair' : 'poor';
+  const f2 = v => v == null ? '—' : v.toFixed(2);
+  $('#iaTable').innerHTML = '<tr><th>Slot</th><th>Var</th><th>Sec</th><th>Label</th><th>n</th><th>p</th><th>DI</th><th>r<sub>pb</sub></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>Skip</th><th>Key</th><th>NFD</th><th>Mean s</th><th>Question</th></tr>' +
+    r.items.map(i => `<tr><td>${i.slot}</td><td>${esc(i.variant)}</td><td>${esc(i.section)}</td><td>${esc(i.difficulty)}</td><td class="num">${i.n}</td>
+    <td class="num ${i.p == null ? '' : (i.p >= 0.3 && i.p <= 0.8 ? 'good' : 'fair')}">${f2(i.p)}</td><td class="num ${cls(i.di, 0.3, 0.2)}">${f2(i.di)}</td><td class="num ${cls(i.rpb, 0.2, 0.1)}">${f2(i.rpb)}</td>
+    ${[0, 1, 2, 3, 4].map(k => `<td class="num ${i.key.includes(k) ? 'good' : ''}">${i.choiceCounts[k] ?? ''}</td>`).join('')}<td class="num">${i.unanswered}</td>
+    <td>${i.key.map(k => 'ABCDE'[k]).join('/')}${i.dropped ? ' (W)' : ''}</td><td class="num">${i.nonFunctionalDistractors ?? ''}</td><td class="num">${i.meanTimeS == null ? '' : i.meanTimeS.toFixed(1)}</td><td style="min-width:260px">${esc(i.stem)}</td></tr>`).join('');
+}
+$('#iaReload').onclick = loadIA;
+
+// ---------- challenges ----------
+async function loadCh() {
+  const r = await api('/api/admin/challenges');
+  $('#chList').innerHTML = (r.rows || []).map(c => `<div class="card"><div class="hint">Slot ${c.slot}${esc(c.variant)} · ${esc(c.reg_no)} ${esc(c.name)} · <span class="pill ${c.status === 'upheld' ? 'ok' : c.status === 'rejected' ? 'bad' : 'warn'}">${c.status}</span></div>
+    <p><b>${esc(c.stem)}</b><br>${c.options.map((o, i) => `<span class="${(c.accepted || [c.answer]).includes(i) ? 'good' : ''}">${'ABCDE'[i]}. ${esc(o)}</span>`).join(' &nbsp; ')}</p>
+    <p style="background:#f5f8fc;padding:10px;border-radius:8px">${esc(c.text)}</p>
+    <div class="bar"><input id="cr${c.id}" placeholder="Panel response" value="${esc(c.response || '')}" style="flex:1"><button class="btn small ok" onclick="decide(${c.id},'upheld')">Uphold</button><button class="btn small danger" onclick="decide(${c.id},'rejected')">Reject</button></div></div>`).join('') || '<p class="hint">No challenges yet.</p>';
+}
+$('#chReload').onclick = loadCh;
+window.decide = async (id, status) => { await api('/api/admin/challenges/' + id, { body: { status, response: document.getElementById('cr' + id).value } }); loadCh(); };
+
+// ---------- settings ----------
+const FIELDS = [
+  ['quiz_title', 'Quiz title'], ['quiz_subtitle', 'Subtitle'], ['org_name', 'Organisation line (on site and certificates)'],
+  ['start_at_ist', 'Start date and time (IST)', 'datetime-local'], ['login_open_minutes', 'Login opens this many minutes before start', 'number'],
+  ['late_join_minutes', 'Entry closes this many minutes after start', 'number'], ['close_minutes', 'All attempts close this many minutes after start', 'number'],
+  ['negative_mark', 'Negative mark per wrong answer (0 for none)', 'number'], ['grace_seconds', 'Network grace after each deadline (s)', 'number'],
+  ['shuffle_questions', 'Shuffle question order', 'bool'], ['require_fullscreen', 'Require full screen (where the device supports it)', 'bool'],
+  ['registration_open', 'Registration open', 'bool'], ['require_approval', 'Organisers must approve each registration', 'bool'],
+  ['categories', 'Categories (separate with |)'], ['support_contact', 'Help contact shown to students'],
+  ['results_status', 'Results', 'select:hidden|provisional|final'], ['challenge_open', 'Challenge window open', 'bool'], ['public_ranklist_size', 'Ranks shown on the public list', 'number'],
+  ['fast_answer_seconds', 'Flag: correct hard items faster than (s)', 'number'], ['focus_flag_threshold', 'Flag: left the screen at least (times)', 'number'], ['identical_wrong_threshold', 'Flag: identical wrong answers with another student, at least', 'number'],
+  ['cert_sign1_name', 'Certificate signatory 1 name'], ['cert_sign1_title', 'Signatory 1 title'], ['cert_sign2_name', 'Certificate signatory 2 name'], ['cert_sign2_title', 'Signatory 2 title'],
+];
+async function loadSet() {
+  const r = await api('/api/admin/settings'); const s = r.settings;
+  const startIST = new Date(Number(s.start_at) + 5.5 * 3600e3).toISOString().slice(0, 16);
+  $('#setForm').innerHTML = '<div class="grid">' + FIELDS.map(([k, label, type]) => {
+    const v = k === 'start_at_ist' ? startIST : s[k];
+    if (type === 'bool') return `<label class="check" style="align-self:end"><input type="checkbox" name="${k}" ${v === '1' ? 'checked' : ''}> ${label}</label>`;
+    if (type && type.startsWith('select:')) return `<div><label>${label}</label><select name="${k}">${type.slice(7).split('|').map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
+    return `<div><label>${label}</label><input name="${k}" type="${type || 'text'}" step="any" value="${esc(v)}"></div>`;
+  }).join('') + '</div>';
+}
+$('#saveSet').onclick = async () => {
+  const body = {};
+  for (const el of $('#setForm').elements) if (el.name) body[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+  const r = await api('/api/admin/settings', { body });
+  YM.msg($('#setMsg'), r.ok ? 'Saved.' : esc(r.error), r.ok ? 'ok' : 'bad');
+};
+
+// ---------- reset ----------
+$('#resetBtn').onclick = async () => {
+  if (!confirm('This permanently deletes data. Have you exported a backup?')) return;
+  const r = await api('/api/admin/reset', { body: { confirm: $('#resetConfirm').value, what: $('#resetWhat').value } });
+  $('#resetMsg').textContent = r.ok ? 'Cleared.' : r.error;
+};
+
+boot();
+</script>
+</body></html>

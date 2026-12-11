@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My result – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.rv{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:#fff}
+.rv .o{padding:6px 10px;border-radius:8px;margin:4px 0;border:1px solid transparent}
+.rv .o.key{background:var(--okbg);border-color:#b8dfc9}
+.rv .o.wrongpick{background:var(--badbg);border-color:#f0c5c5}
+.rv .exp{font-size:.92rem;color:var(--muted);margin-top:8px}
+</style>
+</head><body>
+<header class="top"><div class="wrap">
+  <a href="/" class="brand">Yuva Medha 2027<small>NMO Research Wing</small></a>
+  <nav class="links"><a href="/home">My page</a></nav>
+</div></header>
+<main class="wrap">
+  <div id="none" class="card hidden"></div>
+  <div id="res" class="hidden">
+    <div class="card">
+      <h1 id="h"></h1>
+      <div class="grid" style="margin-top:10px">
+        <div class="kpi"><b id="score"></b><span>Score</span></div>
+        <div class="kpi"><b id="rank"></b><span>Rank</span></div>
+        <div class="kpi"><b id="cwu"></b><span>Correct · wrong · skipped</span></div>
+        <div class="kpi"><b id="time"></b><span>Total time</span></div>
+      </div>
+      <p id="sections" class="hint" style="margin-top:12px"></p>
+      <div id="cert" class="hidden" style="margin-top:12px"><a class="btn" href="/certificate" target="_blank">Download e-certificate</a></div>
+    </div>
+    <div class="card">
+      <h2>Answer key and explanations</h2>
+      <p class="hint" id="challengeNote"></p>
+      <div id="review"></div>
+    </div>
+  </div>
+</main>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const c = await YM.config(); YM.header(c);
+  const r = await YM.api('/api/results/me');
+  if (r.status === 401) { location.href = '/login'; return; }
+  const none = YM.$('#none');
+  if (!r.published) { none.innerHTML = '<h2>Results are not published yet</h2><p>Check back after the integrity review.</p>'; none.classList.remove('hidden'); return; }
+  if (!r.attempted) { none.innerHTML = '<h2>No attempt</h2><p>You did not take the quiz.</p>'; none.classList.remove('hidden'); return; }
+  YM.$('#res').classList.remove('hidden');
+  YM.$('#h').textContent = (r.resultsStatus === 'final' ? 'Final' : 'Provisional') + ' result';
+  YM.$('#score').textContent = r.score;
+  YM.$('#rank').textContent = r.dq ? '—' : `${r.rank} / ${r.of}`;
+  YM.$('#cwu').textContent = `${r.correct} · ${r.wrong} · ${r.unanswered}`;
+  YM.$('#time').textContent = Math.round(r.timeS) + ' s';
+  YM.$('#sections').textContent = 'By section: ' + Object.entries(r.sections).map(([k, v]) => `${k}: ${Math.round(v * 100) / 100}`).join(' · ');
+  if (r.dq) YM.$('#rank').insertAdjacentHTML('afterend', '<span class="pill bad" style="margin-top:6px">Not ranked after integrity review</span>');
+  if (r.certificate) YM.$('#cert').classList.remove('hidden');
+  YM.$('#challengeNote').textContent = r.challengeOpen ? 'The challenge window is open: if you believe a key is wrong, use “Challenge this question” with your reasoning and a reference. A key change applies to every student.' : 'Options are shown in the order you saw them.';
+  const challenged = new Set(r.challenges.map(x => x.item_id));
+  YM.$('#review').innerHTML = r.review.map(x => `
+    <div class="rv">
+      <div class="hint">Q${x.qIndex + 1}${x.section ? ' · Section ' + YM.esc(x.section) : ''} · ${x.outcome === 'correct' ? '<span class="pill ok">+1</span>' : x.outcome === 'wrong' ? `<span class="pill bad">${x.mark}</span>` : x.outcome === 'dropped' ? '<span class="pill">Withdrawn: +1 to all</span>' : '<span class="pill">Skipped / timed out</span>'}${x.timeS != null ? ' · ' + x.timeS.toFixed(1) + ' s' : ''}</div>
+      <p style="font-weight:600;margin:8px 0">${YM.esc(x.stem)}</p>
+      ${x.options.map((o, i) => `<div class="o ${x.correct.includes(i) ? 'key' : ''} ${x.yours === i && !x.correct.includes(i) ? 'wrongpick' : ''}"><b>${'ABCDE'[i]}.</b> ${YM.esc(o)}${x.yours === i ? ' <i>(your answer)</i>' : ''}${x.correct.includes(i) ? ' ✓' : ''}</div>`).join('')}
+      ${x.explanation ? `<div class="exp">${YM.esc(x.explanation)}</div>` : ''}
+      ${r.challengeOpen ? (challenged.has(x.itemId) ? '<p class="hint">You challenged this question.</p>' : `<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--blue)">Challenge this question</summary><textarea rows="3" id="ch${x.qIndex}" placeholder="Why is the key wrong? Add a reference."></textarea><button class="btn small" style="margin-top:6px" onclick="challenge(${x.qIndex})">Submit challenge</button><div id="chm${x.qIndex}" class="hint"></div></details>`) : ''}
+    </div>`).join('');
+  window.challenge = async i => {
+    const res = await YM.api('/api/challenge', { body: { qIndex: i, text: document.getElementById('ch' + i).value } });
+    document.getElementById('chm' + i).textContent = res.ok ? 'Challenge submitted. The panel’s decision applies to all students.' : res.error;
+  };
+})();
+</script>
+</body></html>

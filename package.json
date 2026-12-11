@@ -1,0 +1,19 @@
+{
+  "name": "yuva-medha-quiz",
+  "version": "1.0.0",
+  "description": "Yuva Medha 2027 – NMO Research Wing statewide quiz app",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "loadtest": "node scripts/loadtest.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "multer": "^1.4.4",
+    "nodemailer": "^6.10.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Certificate – Yuva Medha 2027</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>body{background:#dfe6ee} .bar{text-align:center;padding:14px} .sheet{transform-origin:top center;margin:0 auto 30px;box-shadow:0 4px 20px rgba(0,0,0,.15)}</style>
+</head><body>
+<div class="bar noprint"><button class="btn" onclick="print()">Print / Save as PDF</button> <a class="btn ghost" href="/results">Back</a>
+  <p class="hint">In the print dialog choose “Save as PDF”, landscape, margins “None”.</p><div id="err" class="msg bad hidden"></div></div>
+<div class="sheet" id="sheet"><div class="cert">
+  <div class="frame"></div>
+  <div class="inner">
+    <div class="org" id="org"></div>
+    <div class="ttl" id="ttl"></div>
+    <div style="font-size:13pt;color:var(--muted)" id="sub"></div>
+    <div class="kind" id="kind">Certificate of Participation</div>
+    <div class="lead">This is to certify that</div>
+    <div class="name" id="name"></div>
+    <div class="body" id="body"></div>
+    <div class="award" id="award"></div>
+    <div class="signs">
+      <div class="sign"><b id="s1n"></b><br><span id="s1t"></span></div>
+      <div class="sign"><b id="s2n"></b><br><span id="s2t"></span></div>
+    </div>
+  </div>
+  <div class="code" id="code"></div>
+</div></div>
+<script src="/assets/common.js"></script>
+<script>
+(async () => {
+  const r = await YM.api('/api/certificate');
+  if (!r.ok) { const e = YM.$('#err'); e.textContent = r.error || 'Please log in.'; e.classList.remove('hidden'); YM.$('#sheet').classList.add('hidden'); return; }
+  const d = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(r.date));
+  YM.$('#org').textContent = r.org; YM.$('#ttl').textContent = r.title; YM.$('#sub').textContent = r.subtitle;
+  YM.$('#name').textContent = r.name;
+  YM.$('#kind').textContent = r.award ? 'Certificate of Merit' : 'Certificate of Participation';
+  YM.$('#body').textContent = `of ${r.college} (${r.category}) participated in ${r.title}, the statewide quiz held on ${d} to mark National Youth Day${r.award ? ', and secured' : '.'}`;
+  YM.$('#award').textContent = r.award || '';
+  YM.$('#s1n').textContent = r.sign1.name; YM.$('#s1t').textContent = r.sign1.title;
+  YM.$('#s2n').textContent = r.sign2.name || ' '; YM.$('#s2t').textContent = r.sign2.title;
+  YM.$('#code').innerHTML = `Certificate ID: <b>${YM.esc(r.code)}</b> · Reg. ${YM.esc(r.regNo)}<br>Verify at ${YM.esc(location.origin)}/verify?c=${YM.esc(r.code)}`;
+  document.title = `${r.title} certificate – ${r.name}`;
+  const fit = () => { const s = Math.min(1, (innerWidth - 20) / (297 * 3.78)); const el = YM.$('#sheet'); el.style.transform = `scale(${s})`; el.style.width = (297 * 3.78) + 'px'; el.style.height = (210 * 3.78 * s) + 'px'; };
+  window.addEventListener('beforeprint', () => { const el = YM.$('#sheet'); el.style.transform = 'none'; el.style.height = 'auto'; });
+  window.addEventListener('afterprint', fit); fit(); window.addEventListener('resize', fit);
+})();
+</script>
+</body></html>
